@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>SYNRG · Запитвания</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,600;0,700;0,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0F120E; --card:#181C17; --field:#11140F;
+    --mint:#A6E3A8; --text:#F4F1EA; --muted:#93978C; --border:rgba(244,241,234,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:"Nunito",system-ui,sans-serif}
+  body{padding:28px 20px 60px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-weight:900;font-style:italic;font-size:22px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .row{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+  .row:last-child{border-bottom:none}
+  .row:hover{background:rgba(255,255,255,.02)}
+  .row.done{opacity:.5}
+  .ck{width:20px;height:20px;border-radius:6px;border:2px solid var(--border);flex:0 0 auto;margin-top:2px;
+      display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .ck.on{background:var(--mint);border-color:var(--mint)}
+  .ck.on svg{width:12px;height:12px;stroke:#0F3D24;stroke-width:3;fill:none}
+  .main{flex:1;min-width:0}
+  .name{font-weight:800;font-size:14.5px}
+  .name .done-txt{text-decoration:line-through}
+  .phone{color:var(--muted);font-size:12.5px;margin-top:1px}
+  .detail{font-size:13px;color:var(--text);margin-top:8px;line-height:1.5;display:none}
+  .detail.open{display:block}
+  .detail b{color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.04em;display:block;margin:8px 0 2px}
+  .detail b:first-child{margin-top:0}
+  .date{color:var(--muted);font-size:11.5px;flex:0 0 auto;white-space:nowrap}
+  .empty{color:var(--muted);font-size:14px;padding:30px 16px;text-align:center}
+  .err{color:#E2546A;font-size:13px;padding:16px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Запитвания от /proba/</h1>
+  <p class="sub" id="subTxt">Зареждане…</p>
+  <div class="card" id="list"></div>
+</div>
+
+<script>
+  var SUPABASE_URL = "https://nzrtdqlgljcipfmectwp.supabase.co";
+  var ANON_KEY = "sb_publishable_Rs2gzY1pSf67S-uq6VpGGA_fQdSgMah";
+  // Отделен код, само за тази страница — НЕ същия като на другите отчети.
+  var ACCESS_KEY = "c446521d9b291d733922470e81fcb791";
+
+  (function gate(){
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('key') !== ACCESS_KEY) {
+      document.body.innerHTML = '<div class="wrap"><p class="err" style="padding:60px 16px">Нямаш достъп до тази страница.</p></div>';
+      throw new Error('blocked');
+    }
+  })();
+
+  function fmtDate(iso){
+    var d = new Date(iso);
+    function p(n){ return String(n).padStart(2,'0'); }
+    return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());
+  }
+  function esc(s){
+    return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function render(rows){
+    var list = document.getElementById('list');
+    var sub = document.getElementById('subTxt');
+    if(!rows.length){
+      sub.textContent = 'Все още няма запитвания.';
+      list.innerHTML = '';
+      return;
+    }
+    var pending = rows.filter(function(r){ return !r.contacted; }).length;
+    sub.textContent = rows.length + ' общо · ' + pending + ' чакат първо съобщение · обнови страницата за най-новото';
+    list.innerHTML = rows.map(function(r){
+      return '<div class="row' + (r.contacted?' done':'') + '" data-id="' + r.id + '">' +
+        '<div class="ck' + (r.contacted?' on':'') + '" data-toggle="' + r.id + '" data-state="' + (r.contacted?'1':'0') + '">' +
+          (r.contacted ? '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>' : '') +
+        '</div>' +
+        '<div class="main" data-toggle-detail="' + r.id + '">' +
+          '<div class="name"><span class="' + (r.contacted?'done-txt':'') + '">' + esc(r.name) + '</span></div>' +
+          '<div class="phone">' + esc(r.phone) + '</div>' +
+          '<div class="detail" id="detail-' + r.id + '">' +
+            '<b>Цел</b>' + esc(r.goal || '— не е посочил —') +
+            '<b>Заболявания</b>' + esc(r.illness || '— не е посочил —') +
+          '</div>' +
+        '</div>' +
+        '<div class="date">' + fmtDate(r.created_at) + '</div>' +
+      '</div>';
+    }).join('');
+
+    list.querySelectorAll('[data-toggle]').forEach(function(el){
+      el.addEventListener('click', function(e){
+        e.stopPropagation();
+        toggleContacted(el.getAttribute('data-toggle'), el.getAttribute('data-state') === '1');
+      });
+    });
+    list.querySelectorAll('[data-toggle-detail]').forEach(function(el){
+      el.addEventListener('click', function(){
+        var d = document.getElementById('detail-' + el.getAttribute('data-toggle-detail'));
+        if(d) d.classList.toggle('open');
+      });
+    });
+  }
+
+  function load(){
+    fetch(SUPABASE_URL + '/rest/v1/trial_leads?select=*&order=created_at.desc', {
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
+    }).then(function(res){
+      if(!res.ok) throw new Error('bad status');
+      return res.json();
+    }).then(render).catch(function(){
+      document.getElementById('subTxt').textContent = '';
+      document.getElementById('list').innerHTML = '<div class="err">Нещо се обърка при зареждането. Презареди страницата.</div>';
+    });
+  }
+
+  function toggleContacted(id, wasOn){
+    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
+      method: 'PATCH',
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ contacted: !wasOn })
+    }).then(load).catch(load);
+  }
+
+  load();
+</script>
+</body>
+</html>
