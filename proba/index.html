@@ -206,14 +206,29 @@
     segs.forEach(function(s,i){ s.classList.toggle('on', i < n); });
   }
 
+  var MULTI_SELECT = { goal: true };
+
+  function hasAnswer(q){
+    var v = answers[q];
+    return Array.isArray(v) ? v.length > 0 : !!v;
+  }
+
   document.querySelectorAll('.chips').forEach(function(group){
     group.addEventListener('click', function(e){
       var chip = e.target.closest('.chip');
       if(!chip) return;
-      group.querySelectorAll('.chip').forEach(function(c){ c.classList.remove('sel'); });
-      chip.classList.add('sel');
-      answers[group.dataset.q] = chip.textContent;
-      document.getElementById('nextBtn').disabled = false;
+      var q = group.dataset.q;
+
+      if(MULTI_SELECT[q]){
+        chip.classList.toggle('sel');
+        var picked = Array.prototype.slice.call(group.querySelectorAll('.chip.sel')).map(function(c){ return c.textContent; });
+        answers[q] = picked;
+      } else {
+        group.querySelectorAll('.chip').forEach(function(c){ c.classList.remove('sel'); });
+        chip.classList.add('sel');
+        answers[q] = chip.textContent;
+      }
+      document.getElementById('nextBtn').disabled = !hasAnswer(q);
     });
   });
 
@@ -261,7 +276,7 @@
 
     if(step < totalQ){
       var q = next.querySelector('.chips').dataset.q;
-      nextBtn.disabled = !answers[q];
+      nextBtn.disabled = !hasAnswer(q);
     } else {
       checkStep3();
     }
@@ -278,7 +293,7 @@
 
     if(step < totalQ){
       var q = prev.querySelector('.chips').dataset.q;
-      nextBtn.disabled = !answers[q];
+      nextBtn.disabled = !hasAnswer(q);
     } else {
       checkStep3();
     }
@@ -300,9 +315,10 @@
     nextBtn.disabled = true;
     nextBtn.textContent = 'Изпращаме…';
 
+    var goalText = Array.isArray(answers.goal) ? answers.goal.join(', ') : (answers.goal || '');
     var data = {
       name: name, phone: phone,
-      goal: answers.goal || '', timing: answers.timing || ''
+      goal: goalText, timing: answers.timing || ''
     };
 
     var finish = function(out){
