@@ -88,12 +88,13 @@
         '</div>' +
         '<div class="main" data-toggle-detail="' + r.id + '">' +
           '<div class="name"><span class="' + (r.contacted?'done-txt':'') + '">' + esc(r.name) + '</span></div>' +
-          '<div class="phone">' + esc(r.phone) + '</div>' +
+          '<div class="phone">' + esc(r.phone) + (r.scheduled_at ? ' · час: ' + fmtDate(r.scheduled_at) : '') + '</div>' +
           '<div class="detail" id="detail-' + r.id + '">' +
             '<b>Цел</b>' + esc(r.goal || '— не е посочил —') +
             '<b>Кога иска да започне</b>' + esc(r.timing || '— не е посочил —') +
-            '<b>Готовност да инвестира</b>' + esc(r.ready || '— не е посочил —') +
             '<b>Заболявания</b>' + esc(r.illness || '— не е посочил —') +
+            '<b>Имейл</b>' + esc(r.email || '— не е оставил —') +
+            '<b>Записан час</b>' + (r.scheduled_at ? fmtDate(r.scheduled_at) : '— не е записал —') +
           '</div>' +
         '</div>' +
         '<div class="date">' + fmtDate(r.created_at) + '</div>' +

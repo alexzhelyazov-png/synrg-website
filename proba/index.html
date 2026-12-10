@@ -44,12 +44,13 @@
   .chip{background:var(--field);border:1px solid var(--border);border-radius:999px;padding:11px 16px;font-size:14px;font-weight:700;cursor:pointer;transition:all .15s;color:var(--text)}
   .chip:hover{border-color:var(--border-strong)}
   .chip.sel{background:var(--mint);border-color:var(--mint);color:var(--mint-dark)}
-  input[type=text],input[type=tel]{width:100%;background:var(--field);border:1px solid var(--border);border-radius:12px;padding:13px 14px;color:var(--text);font-family:inherit;font-size:15px;font-weight:600}
+  input[type=text],input[type=tel],input[type=email]{width:100%;background:var(--field);border:1px solid var(--border);border-radius:12px;padding:13px 14px;color:var(--text);font-family:inherit;font-size:15px;font-weight:600}
   input::placeholder{color:#5e6258;font-weight:400}
   input:focus{outline:none;border-color:var(--lavender)}
   input.err{border-color:var(--berry)}
   .field{margin-bottom:14px}
   .field label{display:block;font-size:13px;font-weight:700;margin-bottom:7px;color:var(--text)}
+  .field .hint{font-size:12px;color:var(--muted);margin-top:6px;font-weight:400}
   .msg{font-size:12px;color:var(--berry);margin-top:6px;min-height:14px;font-weight:600}
   .pledge{display:flex;gap:11px;align-items:flex-start;background:var(--field);border:1px solid var(--border);border-radius:12px;padding:14px;margin:4px 0 8px;cursor:pointer;transition:border-color .15s}
   .pledge.on{border-color:var(--mint)}
@@ -64,7 +65,20 @@
   .btn-primary{background:var(--lavender);color:var(--lavender-dark)}
   .btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
   .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);flex:0 0 auto;padding:14px 18px}
-  /* done / booking */
+  /* calendar */
+  #calState{display:none}
+  #calState.on{display:block}
+  .daytabs{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;padding-bottom:2px}
+  .daytab{flex:0 0 auto;background:var(--field);border:1px solid var(--border);border-radius:12px;padding:10px 14px;text-align:center;cursor:pointer;min-width:58px}
+  .daytab .d{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase}
+  .daytab .n{font-size:17px;font-weight:800;margin-top:2px}
+  .daytab.sel{background:rgba(201,196,240,.12);border-color:var(--lavender)}
+  .slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:260px;overflow-y:auto}
+  .slot{background:var(--field);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;font-weight:700;font-size:14px;cursor:pointer}
+  .slot:hover{border-color:var(--border-strong)}
+  .slot.sel{background:var(--mint);border-color:var(--mint);color:var(--mint-dark)}
+  .calEmpty{color:var(--muted);font-size:14px;text-align:center;padding:20px 0}
+  /* done */
   .done{display:none;text-align:center;padding:8px 0}
   .done.show{display:block}
   .badge{width:84px;height:84px;border-radius:50%;background:rgba(166,227,168,.12);border:2px solid var(--mint);display:flex;align-items:center;justify-content:center;margin:6px auto 18px;animation:pop .5s cubic-bezier(.2,1.3,.5,1) both}
@@ -72,8 +86,7 @@
   @keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
   .done h2{font-weight:900;font-style:italic;font-size:26px;margin-bottom:8px}
   .done p{color:var(--muted);font-size:15px;line-height:1.55;margin-bottom:22px}
-  .cal-cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:var(--mint);color:var(--mint-dark);border:none;border-radius:12px;padding:15px;font-family:inherit;font-size:16px;font-weight:800;text-decoration:none;animation:pop .5s .15s cubic-bezier(.2,1.3,.5,1) both}
-  .cal-cta:hover{transform:translateY(-1px)}
+  .donedetail{background:var(--field);border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 0 16px;font-weight:700;font-size:15px}
   .nextline{font-size:13px;color:var(--muted);margin-top:16px;line-height:1.5}
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -83,6 +96,7 @@
   <div class="brand"><span class="logo">synrg</span></div>
   <div class="progress" id="progress">
     <div class="seg on"></div>
+    <div class="seg"></div>
     <div class="seg"></div>
     <div class="seg"></div>
   </div>
@@ -125,6 +139,11 @@
           <input type="tel" id="phone" placeholder="0888 123 456" autocomplete="tel">
           <div class="msg" id="phoneMsg"></div>
         </div>
+        <div class="field">
+          <label for="email">Имейл (по избор)</label>
+          <input type="email" id="email" placeholder="име@пример.com" autocomplete="email">
+          <div class="hint">Ако искаш да получиш напомняне по имейл, остави ни и имейла си.</div>
+        </div>
 
         <label class="pledge" id="consentBox" for="consent">
           <input type="checkbox" id="consent">
@@ -141,13 +160,28 @@
       </div>
     </div>
 
-    <!-- SUCCESS / BOOK A TIME -->
+    <!-- CALENDAR -->
+    <div id="calState">
+      <div class="eyebrow">Последна стъпка</div>
+      <h1>Избери удобно време</h1>
+      <p class="sub">Кратък разговор с екипа ни (15 мин) — ще ти се обадим на телефона, който остави.</p>
+
+      <div id="calBody">
+        <div class="calEmpty">Зареждаме свободните часове…</div>
+      </div>
+
+      <div class="navrow">
+        <button type="button" class="btn btn-primary" id="confirmBtn" disabled>Потвърди часа</button>
+      </div>
+      <div class="msg" id="calMsg" style="text-align:center;margin-top:10px"></div>
+    </div>
+
+    <!-- SUCCESS -->
     <div class="done" id="doneState">
       <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-      <h2>Последна стъпка</h2>
-      <p id="doneText">Избери удобно за теб време за кратък разговор (10-15 мин) с екипа ни.</p>
-      <a class="cal-cta" id="calBtn" href="#" target="_blank" rel="noopener">Избери час за разговор</a>
-      <p class="nextline">Ще получиш напомняне преди разговора — с възможност да пренасрочиш при нужда.</p>
+      <h2>Часът е запазен!</h2>
+      <div class="donedetail" id="doneDetail"></div>
+      <p id="doneNote">Ще се чуем с теб тогава.</p>
     </div>
 
   </div>
@@ -156,12 +190,16 @@
 <script>
   // ====== НАСТРОЙКИ ======
   var SUBMIT_ENDPOINT = "https://nzrtdqlgljcipfmectwp.supabase.co/functions/v1/trial-lead-signup";
-  var CAL_LINK = "https://cal.com/synrg-beyondfitness-com2re/15min";
+  var BOOKING_ENDPOINT = "https://nzrtdqlgljcipfmectwp.supabase.co/functions/v1/trial-call-booking";
+  var SUPABASE_URL = "https://nzrtdqlgljcipfmectwp.supabase.co";
+  var ANON_KEY = "sb_publishable_Rs2gzY1pSf67S-uq6VpGGA_fQdSgMah";
   // =======================
 
   var answers = {};
   var totalQ = 3;
   var step = 1;
+  var leadId = null;
+  var leadName = '', leadPhone = '', leadEmail = '';
 
   function updateProgress(n){
     var segs = document.querySelectorAll('.progress .seg');
@@ -181,19 +219,20 @@
 
   var nameInput = document.getElementById('name');
   var phoneInput = document.getElementById('phone');
+  var emailInput = document.getElementById('email');
   var consentBox = document.getElementById('consentBox');
   var consent = document.getElementById('consent');
 
   consent.addEventListener('change', function(){
     consentBox.classList.toggle('on', consent.checked);
-    checkStep4();
+    checkStep3();
   });
-  nameInput.addEventListener('input', checkStep4);
-  phoneInput.addEventListener('input', checkStep4);
+  nameInput.addEventListener('input', checkStep3);
+  phoneInput.addEventListener('input', checkStep3);
 
   function validPhone(v){ return v.replace(/\D/g,'').length >= 9; }
 
-  function checkStep4(){
+  function checkStep3(){
     var ok = nameInput.value.trim() && validPhone(phoneInput.value) && consent.checked;
     document.getElementById('nextBtn').disabled = !ok;
   }
@@ -214,7 +253,7 @@
     var cur = document.querySelector('.qstep.on[data-step="'+step+'"]');
     if(cur) cur.classList.remove('on');
     step++;
-    updateProgress(Math.min(step,3));
+    updateProgress(Math.min(step,4));
 
     var next = document.querySelector('.qstep[data-step="'+step+'"]');
     next.classList.add('on');
@@ -224,7 +263,7 @@
       var q = next.querySelector('.chips').dataset.q;
       nextBtn.disabled = !answers[q];
     } else {
-      checkStep4();
+      checkStep3();
     }
   });
 
@@ -241,13 +280,14 @@
       var q = prev.querySelector('.chips').dataset.q;
       nextBtn.disabled = !answers[q];
     } else {
-      checkStep4();
+      checkStep3();
     }
   });
 
   function submitLead(){
     var name = nameInput.value.trim();
     var phone = phoneInput.value.trim();
+    var email = emailInput.value.trim();
     var ok = true;
 
     if(!name){ setErr('name','Напиши името си'); ok=false; } else setErr('name','');
@@ -265,11 +305,13 @@
       goal: answers.goal || '', timing: answers.timing || ''
     };
 
-    var finish = function(){
+    var finish = function(out){
+      leadId = (out && out.lead_id) || null;
+      leadName = name; leadPhone = phone; leadEmail = email;
+      updateProgress(4);
       document.getElementById('quizState').style.display = 'none';
-      var cal = CAL_LINK + (CAL_LINK.indexOf('?') > -1 ? '&' : '?') + 'name=' + encodeURIComponent(name);
-      document.getElementById('calBtn').setAttribute('href', cal);
-      document.getElementById('doneState').classList.add('show');
+      document.getElementById('calState').classList.add('on');
+      loadCalendar();
     };
 
     var fail = function(text){
@@ -282,12 +324,132 @@
     }).then(function(res){
       return res.json().catch(function(){ return {}; });
     }).then(function(out){
-      if(out && out.ok){ finish(); }
+      if(out && out.ok){ finish(out); }
       else { fail((out && out.message) || 'Нещо се обърка. Опитай отново след малко.'); }
     }).catch(function(){
       fail('Нещо се обърка. Опитай отново след малко.');
     });
   }
+
+  // ====== CALENDAR ======
+  var DAY_NAMES = ['Нед','Пон','Вт','Ср','Чет','Пет','Съб'];
+  var MONTH_NAMES = ['яну','фев','март','апр','май','юни','юли','авг','сеп','окт','ное','дек'];
+  var selectedDate = null;
+  var selectedSlotId = null;
+  var slotsByDate = {};
+  var confirmBtn = document.getElementById('confirmBtn');
+
+  function loadCalendar(){
+    var today = new Date();
+    var todayStr = today.toISOString().slice(0,10);
+
+    Promise.all([
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&status=eq.active&slot_date=gte.' + todayStr + '&order=slot_date.asc,start_time.asc&limit=2000', {
+        headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
+      }).then(function(r){ return r.json(); }),
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=slot_id&status=eq.active&limit=5000', {
+        headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
+      }).then(function(r){ return r.json(); })
+    ]).then(function(res){
+      var slots = res[0] || [];
+      var booked = {};
+      (res[1] || []).forEach(function(b){ booked[b.slot_id] = true; });
+
+      var now = new Date();
+      slotsByDate = {};
+      slots.forEach(function(s){
+        if(booked[s.id]) return;
+        var dt = new Date(s.slot_date + 'T' + s.start_time);
+        if(dt.getTime() < now.getTime() + 60*60*1000) return; // at least 1h ahead
+        if(!slotsByDate[s.slot_date]) slotsByDate[s.slot_date] = [];
+        slotsByDate[s.slot_date].push(s);
+      });
+
+      renderCalendar();
+    }).catch(function(){
+      document.getElementById('calBody').innerHTML = '<div class="calEmpty">Нещо се обърка при зареждането. Презареди страницата.</div>';
+    });
+  }
+
+  function renderCalendar(){
+    var dates = Object.keys(slotsByDate).sort().slice(0,7);
+    var body = document.getElementById('calBody');
+
+    if(!dates.length){
+      body.innerHTML = '<div class="calEmpty">Няма свободни часове в момента. Ще се свържем с теб directно.</div>';
+      return;
+    }
+
+    if(!selectedDate || dates.indexOf(selectedDate) === -1) selectedDate = dates[0];
+
+    var tabsHtml = dates.map(function(d){
+      var dt = new Date(d + 'T00:00:00');
+      return '<div class="daytab' + (d===selectedDate?' sel':'') + '" data-date="' + d + '">' +
+        '<div class="d">' + DAY_NAMES[dt.getDay()] + '</div>' +
+        '<div class="n">' + dt.getDate() + '</div>' +
+      '</div>';
+    }).join('');
+
+    var slots = slotsByDate[selectedDate] || [];
+    var slotsHtml = slots.map(function(s){
+      return '<div class="slot' + (s.id===selectedSlotId?' sel':'') + '" data-slot="' + s.id + '">' + s.start_time.slice(0,5) + '</div>';
+    }).join('');
+
+    body.innerHTML = '<div class="daytabs">' + tabsHtml + '</div><div class="slots">' + slotsHtml + '</div>';
+
+    body.querySelectorAll('.daytab').forEach(function(t){
+      t.addEventListener('click', function(){
+        selectedDate = t.getAttribute('data-date');
+        selectedSlotId = null;
+        confirmBtn.disabled = true;
+        renderCalendar();
+      });
+    });
+    body.querySelectorAll('.slot').forEach(function(s){
+      s.addEventListener('click', function(){
+        selectedSlotId = s.getAttribute('data-slot');
+        confirmBtn.disabled = false;
+        renderCalendar();
+      });
+    });
+  }
+
+  confirmBtn.addEventListener('click', function(){
+    if(!selectedSlotId) return;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Записваме…';
+    document.getElementById('calMsg').textContent = '';
+
+    fetch(BOOKING_ENDPOINT, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ slot_id: selectedSlotId, lead_id: leadId, name: leadName, phone: leadPhone, email: leadEmail })
+    }).then(function(res){ return res.json().catch(function(){ return {}; }); })
+    .then(function(out){
+      if(out && out.ok){
+        var slot = (slotsByDate[selectedDate]||[]).find(function(s){ return s.id === selectedSlotId; });
+        var dt = new Date(selectedDate + 'T00:00:00');
+        var when = DAY_NAMES[dt.getDay()] + ', ' + dt.getDate() + ' ' + MONTH_NAMES[dt.getMonth()] + ' · ' + (slot?slot.start_time.slice(0,5):'');
+        document.getElementById('doneDetail').textContent = when;
+        document.getElementById('doneNote').textContent = leadEmail
+          ? 'Ще получиш напомняне по имейл преди разговора.'
+          : 'Ще се чуем с теб тогава на ' + leadPhone + '.';
+        document.getElementById('calState').classList.remove('on');
+        document.getElementById('doneState').classList.add('show');
+      } else {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Потвърди часа';
+        document.getElementById('calMsg').textContent = (out && out.message) || 'Нещо се обърка. Опитай отново.';
+        if(out && out.message && out.message.indexOf('свободен') > -1){
+          selectedSlotId = null;
+          loadCalendar();
+        }
+      }
+    }).catch(function(){
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Потвърди часа';
+      document.getElementById('calMsg').textContent = 'Нещо се обърка. Опитай отново.';
+    });
+  });
 </script>
 </body>
 </html>
