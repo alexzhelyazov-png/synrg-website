@@ -340,7 +340,10 @@
     }).then(function(res){
       return res.json().catch(function(){ return {}; });
     }).then(function(out){
-      if(out && out.ok){ finish(out); }
+      if(out && out.ok){
+        if(window.synrgPixel) window.synrgPixel.track('Lead');
+        finish(out);
+      }
       else { fail((out && out.message) || 'Нещо се обърка. Опитай отново след малко.'); }
     }).catch(function(){
       fail('Нещо се обърка. Опитай отново след малко.');
@@ -442,6 +445,7 @@
     }).then(function(res){ return res.json().catch(function(){ return {}; }); })
     .then(function(out){
       if(out && out.ok){
+        if(window.synrgPixel) window.synrgPixel.track('Schedule');
         var slot = (slotsByDate[selectedDate]||[]).find(function(s){ return s.id === selectedSlotId; });
         var dt = new Date(selectedDate + 'T00:00:00');
         var when = DAY_NAMES[dt.getDay()] + ', ' + dt.getDate() + ' ' + MONTH_NAMES[dt.getMonth()] + ' · ' + (slot?slot.start_time.slice(0,5):'');
@@ -467,5 +471,7 @@
     });
   });
 </script>
+<script src="/cookie-banner.js"></script>
+<script src="/meta-pixel.js"></script>
 </body>
 </html>
