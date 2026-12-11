@@ -99,6 +99,8 @@
     <div class="seg"></div>
     <div class="seg"></div>
     <div class="seg"></div>
+    <div class="seg"></div>
+    <div class="seg"></div>
   </div>
 
   <div class="card">
@@ -113,13 +115,34 @@
         <div class="qlabel">Каква е основната ти цел?</div>
         <div class="chips" data-q="goal">
           <div class="chip">Да отслабна</div>
-          <div class="chip">Болки, които да намалеят</div>
+          <div class="chip">Да се движа по-лесно</div>
           <div class="chip">Повече енергия</div>
-          <div class="chip">Друго</div>
+          <div class="chip">Да съм по-силен</div>
+          <div class="chip">Активност, съобразена със здравето ми</div>
         </div>
       </div>
 
       <div class="qstep" data-step="2">
+        <div class="qlabel">Кое описва най-точно ситуацията ти?</div>
+        <div class="chips" data-q="situation">
+          <div class="chip">Не знам откъде да започна</div>
+          <div class="chip">Имам болки/ограничения</div>
+          <div class="chip">Трудно ми е с постоянството</div>
+          <div class="chip">Не ми е комфортно в зала</div>
+          <div class="chip">Опитвах, без резултат</div>
+          <div class="chip">Просто искам да се погрижа за себе си</div>
+        </div>
+      </div>
+
+      <div class="qstep" data-step="3">
+        <div class="qlabel">Здравословни проблеми, с които да сме наясно?</div>
+        <div class="field">
+          <input type="text" id="illness" placeholder="По избор — напр. болки в гърба, коляно и др.">
+          <div class="hint">Ако нямаш такива, просто продължи напред.</div>
+        </div>
+      </div>
+
+      <div class="qstep" data-step="4">
         <div class="qlabel">Кога искаш да направим първата крачка към целта ти?</div>
         <div class="chips" data-q="timing">
           <div class="chip">Още сега</div>
@@ -128,7 +151,7 @@
         </div>
       </div>
 
-      <div class="qstep" data-step="3">
+      <div class="qstep" data-step="5">
         <div class="field">
           <label for="name">Име</label>
           <input type="text" id="name" placeholder="Как да се обръщаме към теб" autocomplete="given-name">
@@ -196,7 +219,7 @@
   // =======================
 
   var answers = {};
-  var totalQ = 3;
+  var totalQ = 5;
   var step = 1;
   var leadId = null;
   var leadName = '', leadPhone = '', leadEmail = '';
@@ -206,7 +229,7 @@
     segs.forEach(function(s,i){ s.classList.toggle('on', i < n); });
   }
 
-  var MULTI_SELECT = { goal: true };
+  var MULTI_SELECT = { goal: true, situation: true };
 
   function hasAnswer(q){
     var v = answers[q];
@@ -268,15 +291,15 @@
     var cur = document.querySelector('.qstep.on[data-step="'+step+'"]');
     if(cur) cur.classList.remove('on');
     step++;
-    updateProgress(Math.min(step,4));
+    updateProgress(Math.min(step,totalQ+1));
 
     var next = document.querySelector('.qstep[data-step="'+step+'"]');
     next.classList.add('on');
     backBtn.style.visibility = 'visible';
 
     if(step < totalQ){
-      var q = next.querySelector('.chips').dataset.q;
-      nextBtn.disabled = !hasAnswer(q);
+      var chipsEl = next.querySelector('.chips');
+      nextBtn.disabled = chipsEl ? !hasAnswer(chipsEl.dataset.q) : false;
     } else {
       checkStep3();
     }
@@ -292,8 +315,8 @@
     if(step === 1) backBtn.style.visibility = 'hidden';
 
     if(step < totalQ){
-      var q = prev.querySelector('.chips').dataset.q;
-      nextBtn.disabled = !hasAnswer(q);
+      var chipsEl = prev.querySelector('.chips');
+      nextBtn.disabled = chipsEl ? !hasAnswer(chipsEl.dataset.q) : false;
     } else {
       checkStep3();
     }
@@ -316,15 +339,18 @@
     nextBtn.textContent = 'Изпращаме…';
 
     var goalText = Array.isArray(answers.goal) ? answers.goal.join(', ') : (answers.goal || '');
+    var situationText = Array.isArray(answers.situation) ? answers.situation.join(', ') : (answers.situation || '');
+    var illnessText = document.getElementById('illness').value.trim();
     var data = {
       name: name, phone: phone,
-      goal: goalText, timing: answers.timing || ''
+      goal: goalText, timing: answers.timing || '',
+      concern: situationText, illness: illnessText
     };
 
     var finish = function(out){
       leadId = (out && out.lead_id) || null;
       leadName = name; leadPhone = phone; leadEmail = email;
-      updateProgress(4);
+      updateProgress(totalQ+1);
       document.getElementById('quizState').style.display = 'none';
       document.getElementById('calState').classList.add('on');
       loadCalendar();
