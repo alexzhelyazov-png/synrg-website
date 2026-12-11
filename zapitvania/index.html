@@ -40,10 +40,11 @@
   .empty{color:var(--muted);font-size:14px;padding:30px 16px;text-align:center}
   .err{color:#E2546A;font-size:13px;padding:16px;text-align:center}
 
-  .cal-card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-top:28px}
+  .cal-card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-top:14px;margin-bottom:28px}
   .cal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
   .cal-title{font-weight:900;font-style:italic;font-size:16px}
   .cal-range{color:var(--muted);font-size:12px;margin-top:2px}
+  .cal-stats{color:var(--muted);font-size:11.5px;margin-top:3px}
   .cal-nav{display:flex;gap:6px}
   .cal-nav button{background:var(--field);border:1px solid var(--border);color:var(--text);width:30px;height:30px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
   .cal-nav button:hover{border-color:var(--mint)}
@@ -60,23 +61,30 @@
   .cal-cell.past{opacity:.45}
   .cal-slot{width:100%;border-radius:4px;font-size:8.5px;font-weight:800;text-align:center;padding:2px 1px;cursor:pointer;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cal-slot.booked{background:rgba(166,227,168,.3);border:1px solid rgba(166,227,168,.6);color:var(--mint)}
+  .cal-slot.booked.trial-yes{background:rgba(166,227,168,.6);border-color:var(--mint)}
+  .cal-slot.booked.trial-no{background:rgba(226,84,106,.16);border:1px solid rgba(226,84,106,.45);color:#E2546A}
   .cal-slot.free{background:rgba(166,227,168,.07);border:1px solid rgba(166,227,168,.15);height:5px;padding:0}
-  .cal-pop{display:none;position:fixed;z-index:10;background:var(--field);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:220px}
+  .cal-pop{display:none;position:fixed;z-index:10;background:var(--field);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:230px}
   .cal-pop a{color:var(--mint);font-weight:800;text-decoration:none}
   .cal-pop.open{display:block}
+  .cal-pop .trial-q{font-size:11px;color:var(--muted);margin:8px 0 6px;padding-top:8px;border-top:1px solid var(--border)}
+  .cal-pop .trial-row{display:flex;gap:6px}
+  .trial-btn{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);font-size:12px;font-weight:700;padding:6px 8px;border-radius:7px;cursor:pointer;font-family:inherit}
+  .trial-btn:hover{border-color:var(--mint)}
+  .trial-btn.active-yes{background:var(--mint);border-color:var(--mint);color:#0F3D24}
+  .trial-btn.active-no{background:#E2546A;border-color:#E2546A;color:#1a0a0d}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Запитвания от /kandidatstvane/</h1>
-  <p class="sub" id="subTxt">Зареждане…</p>
-  <div class="card" id="list"></div>
 
   <div class="cal-card">
     <div class="cal-head">
       <div>
         <div class="cal-title">Записани часове</div>
         <div class="cal-range" id="calRange">Зареждане…</div>
+        <div class="cal-stats" id="calStats"></div>
       </div>
       <div class="cal-nav">
         <button id="calPrev" type="button">‹</button>
@@ -88,6 +96,9 @@
       <div class="cal-grid" id="calGrid"></div>
     </div>
   </div>
+
+  <p class="sub" id="subTxt">Зареждане…</p>
+  <div class="card" id="list"></div>
 </div>
 <div class="cal-pop" id="calPop"></div>
 
@@ -224,7 +235,7 @@
       fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&slot_date=gte.' + startISO + '&slot_date=lte.' + endISO + '&order=slot_date,start_time', {
         headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
       }).then(function(r){ return r.json(); }),
-      fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=id,slot_id,name,phone,status&status=eq.active', {
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=id,slot_id,name,phone,status,trial_booked&status=eq.active', {
         headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
       }).then(function(r){ return r.json(); })
     ]).then(function(res){
@@ -237,6 +248,14 @@
   function renderCalendar(days, slots, bookings){
     var bookMap = {};
     bookings.forEach(function(b){ bookMap[b.slot_id] = b; });
+
+    var yesCnt = bookings.filter(function(b){ return b.trial_booked === true; }).length;
+    var noCnt = bookings.filter(function(b){ return b.trial_booked === false; }).length;
+    var pendingCnt = bookings.length - yesCnt - noCnt;
+    var answered = yesCnt + noCnt;
+    var statsTxt = yesCnt + ' дошли · ' + noCnt + ' не дошли · ' + pendingCnt + ' чакат отговор';
+    if(answered > 0){ statsTxt += ' · конверсия ' + Math.round(yesCnt / answered * 100) + '%'; }
+    document.getElementById('calStats').textContent = statsTxt;
 
     var byDayTime = {};
     var times = {};
@@ -277,7 +296,9 @@
         if(slot){
           var bk = bookMap[slot.id];
           if(bk){
-            html += '<div class="cal-slot booked" data-name="' + esc(bk.name) + '" data-phone="' + esc(bk.phone) + '" data-time="' + hh + ':' + mm + '">' +
+            var trialClass = bk.trial_booked === true ? ' trial-yes' : (bk.trial_booked === false ? ' trial-no' : '');
+            var trialAttr = bk.trial_booked === true ? 'true' : (bk.trial_booked === false ? 'false' : 'null');
+            html += '<div class="cal-slot booked' + trialClass + '" data-id="' + bk.id + '" data-name="' + esc(bk.name) + '" data-phone="' + esc(bk.phone) + '" data-time="' + hh + ':' + mm + '" data-trial="' + trialAttr + '">' +
               esc((bk.name || '').split(' ')[0]) + '</div>';
           } else {
             html += '<div class="cal-slot free"></div>';
@@ -299,17 +320,41 @@
 
   function showCalPop(el){
     var pop = document.getElementById('calPop');
+    var id = el.getAttribute('data-id');
     var name = el.getAttribute('data-name');
     var phone = el.getAttribute('data-phone');
     var time = el.getAttribute('data-time');
+    var trial = el.getAttribute('data-trial');
     var tel = (phone || '').replace(/[^\d+]/g, '');
     pop.innerHTML = '<div style="font-weight:800;margin-bottom:4px">' + esc(name) + ' · ' + time + '</div>' +
-      '<a href="tel:' + tel + '">' + esc(phone) + '</a>';
+      '<a href="tel:' + tel + '">' + esc(phone) + '</a>' +
+      '<div class="trial-q">Дошъл на пробна тренировка?</div>' +
+      '<div class="trial-row">' +
+        '<button type="button" class="trial-btn' + (trial==='true'?' active-yes':'') + '" data-bid="' + id + '" data-val="true">Да</button>' +
+        '<button type="button" class="trial-btn' + (trial==='false'?' active-no':'') + '" data-bid="' + id + '" data-val="false">Не</button>' +
+      '</div>';
     var rect = el.getBoundingClientRect();
-    pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 230)) + 'px';
+    pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 240)) + 'px';
     pop.style.top = (rect.bottom + 6) + 'px';
     pop.classList.add('open');
+    pop.querySelectorAll('.trial-btn').forEach(function(btn){
+      btn.addEventListener('click', function(e){
+        e.stopPropagation();
+        setTrialBooked(btn.getAttribute('data-bid'), btn.getAttribute('data-val') === 'true');
+      });
+    });
     setTimeout(function(){ document.addEventListener('click', closeCalPopOnce); }, 0);
+  }
+
+  function setTrialBooked(bookingId, val){
+    fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?id=eq.' + bookingId, {
+      method: 'PATCH',
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ trial_booked: val })
+    }).then(function(){
+      document.getElementById('calPop').classList.remove('open');
+      loadCalendar();
+    });
   }
   function closeCalPopOnce(e){
     var pop = document.getElementById('calPop');
