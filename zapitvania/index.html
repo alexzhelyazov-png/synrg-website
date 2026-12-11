@@ -39,6 +39,31 @@
   .date{color:var(--muted);font-size:11.5px;flex:0 0 auto;white-space:nowrap}
   .empty{color:var(--muted);font-size:14px;padding:30px 16px;text-align:center}
   .err{color:#E2546A;font-size:13px;padding:16px;text-align:center}
+
+  .cal-card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-top:28px}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .cal-title{font-weight:900;font-style:italic;font-size:16px}
+  .cal-range{color:var(--muted);font-size:12px;margin-top:2px}
+  .cal-nav{display:flex;gap:6px}
+  .cal-nav button{background:var(--field);border:1px solid var(--border);color:var(--text);width:30px;height:30px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+  .cal-nav button:hover{border-color:var(--mint)}
+  .cal-scroll{overflow:auto;max-height:420px}
+  .cal-grid{display:grid;grid-template-columns:38px repeat(5,minmax(70px,1fr));min-width:430px}
+  .cal-corner{position:sticky;left:0;top:0;z-index:3;background:var(--card);border-bottom:1px solid var(--border)}
+  .cal-dayhead{position:sticky;top:0;z-index:2;background:var(--card);text-align:center;padding:8px 4px 6px;border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .cal-dayhead .wd{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .cal-dayhead .dn{width:22px;height:22px;border-radius:50%;margin:3px auto 0;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800}
+  .cal-dayhead.today .dn{background:var(--mint);color:#0F3D24}
+  .cal-dayhead.past{opacity:.45}
+  .cal-timecell{position:sticky;left:0;z-index:1;background:var(--card);font-size:9px;font-weight:700;color:var(--muted);text-align:right;padding:2px 4px 0 0;border-bottom:1px solid var(--border)}
+  .cal-cell{border-left:1px solid var(--border);border-bottom:1px solid var(--border);padding:1px 2px;min-height:17px;display:flex;align-items:center}
+  .cal-cell.past{opacity:.45}
+  .cal-slot{width:100%;border-radius:4px;font-size:8.5px;font-weight:800;text-align:center;padding:2px 1px;cursor:pointer;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cal-slot.booked{background:rgba(166,227,168,.3);border:1px solid rgba(166,227,168,.6);color:var(--mint)}
+  .cal-slot.free{background:rgba(166,227,168,.07);border:1px solid rgba(166,227,168,.15);height:5px;padding:0}
+  .cal-pop{display:none;position:fixed;z-index:10;background:var(--field);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:220px}
+  .cal-pop a{color:var(--mint);font-weight:800;text-decoration:none}
+  .cal-pop.open{display:block}
 </style>
 </head>
 <body>
@@ -46,7 +71,25 @@
   <h1>Запитвания от /kandidatstvane/</h1>
   <p class="sub" id="subTxt">Зареждане…</p>
   <div class="card" id="list"></div>
+
+  <div class="cal-card">
+    <div class="cal-head">
+      <div>
+        <div class="cal-title">Записани часове</div>
+        <div class="cal-range" id="calRange">Зареждане…</div>
+      </div>
+      <div class="cal-nav">
+        <button id="calPrev" type="button">‹</button>
+        <button id="calToday" type="button">Днес</button>
+        <button id="calNext" type="button">›</button>
+      </div>
+    </div>
+    <div class="cal-scroll">
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+  </div>
 </div>
+<div class="cal-pop" id="calPop"></div>
 
 <script>
   var SUPABASE_URL = "https://nzrtdqlgljcipfmectwp.supabase.co";
@@ -136,6 +179,148 @@
   }
 
   load();
+
+  // ---- Седмичен преглед на записаните часове ----
+  var calOffset = 0;
+  var WD = ['Нед','Пон','Вт','Ср','Чет','Пет','Съб'];
+
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function toISODate(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+  function mondayOf(d){
+    var dow = d.getDay();
+    var diff = (dow+6)%7;
+    var m = new Date(d);
+    m.setDate(d.getDate()-diff);
+    m.setHours(0,0,0,0);
+    return m;
+  }
+  function weekDays(offset){
+    var base = new Date();
+    base.setDate(base.getDate()+offset*7);
+    var mon = mondayOf(base);
+    var days = [];
+    for(var i=0;i<5;i++){
+      var d = new Date(mon);
+      d.setDate(mon.getDate()+i);
+      days.push(d);
+    }
+    return days;
+  }
+  function fmtRange(days){
+    var a=days[0], b=days[4];
+    function f(d){ return d.getDate()+'.'+pad2(d.getMonth()+1); }
+    return f(a)+' – '+f(b)+'.'+b.getFullYear();
+  }
+  function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+
+  function loadCalendar(){
+    var days = weekDays(calOffset);
+    document.getElementById('calRange').textContent = fmtRange(days);
+    var startISO = toISODate(days[0]), endISO = toISODate(days[4]);
+    Promise.all([
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&slot_date=gte.' + startISO + '&slot_date=lte.' + endISO + '&order=slot_date,start_time', {
+        headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
+      }).then(function(r){ return r.json(); }),
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=id,slot_id,name,phone,status&status=eq.active', {
+        headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
+      }).then(function(r){ return r.json(); })
+    ]).then(function(res){
+      renderCalendar(days, res[0] || [], res[1] || []);
+    }).catch(function(){
+      document.getElementById('calGrid').innerHTML = '<div class="err" style="padding:20px">Грешка при зареждане на часовете.</div>';
+    });
+  }
+
+  function renderCalendar(days, slots, bookings){
+    var bookMap = {};
+    bookings.forEach(function(b){ bookMap[b.slot_id] = b; });
+
+    var byDayTime = {};
+    var times = {};
+    slots.forEach(function(s){
+      byDayTime[s.slot_date + ' ' + s.start_time] = s;
+      times[s.start_time] = true;
+    });
+    var timeList = Object.keys(times).sort();
+
+    var today = new Date(); today.setHours(0,0,0,0);
+    var grid = document.getElementById('calGrid');
+
+    if(!timeList.length){
+      grid.innerHTML = '<div style="padding:20px;color:var(--muted);font-size:13px">Няма генерирани часове за тази седмица.</div>';
+      grid.style.display = 'block';
+      return;
+    }
+    grid.style.display = 'grid';
+
+    var html = '<div class="cal-corner"></div>';
+    days.forEach(function(d){
+      var isToday = sameDay(d, today);
+      var isPast = d < today;
+      html += '<div class="cal-dayhead' + (isToday?' today':'') + (isPast?' past':'') + '">' +
+        '<div class="wd">' + WD[d.getDay()] + '</div>' +
+        '<div class="dn">' + d.getDate() + '</div>' +
+      '</div>';
+    });
+
+    timeList.forEach(function(t){
+      var hh = t.slice(0,2), mm = t.slice(3,5);
+      html += '<div class="cal-timecell">' + (mm === '00' ? hh + ':00' : '') + '</div>';
+      days.forEach(function(d){
+        var iso = toISODate(d);
+        var slot = byDayTime[iso + ' ' + t];
+        var isPastDay = d < today;
+        html += '<div class="cal-cell' + (isPastDay?' past':'') + '">';
+        if(slot){
+          var bk = bookMap[slot.id];
+          if(bk){
+            html += '<div class="cal-slot booked" data-name="' + esc(bk.name) + '" data-phone="' + esc(bk.phone) + '" data-time="' + hh + ':' + mm + '">' +
+              esc((bk.name || '').split(' ')[0]) + '</div>';
+          } else {
+            html += '<div class="cal-slot free"></div>';
+          }
+        }
+        html += '</div>';
+      });
+    });
+
+    grid.innerHTML = html;
+
+    grid.querySelectorAll('.cal-slot.booked').forEach(function(el){
+      el.addEventListener('click', function(e){
+        e.stopPropagation();
+        showCalPop(el);
+      });
+    });
+  }
+
+  function showCalPop(el){
+    var pop = document.getElementById('calPop');
+    var name = el.getAttribute('data-name');
+    var phone = el.getAttribute('data-phone');
+    var time = el.getAttribute('data-time');
+    var tel = (phone || '').replace(/[^\d+]/g, '');
+    pop.innerHTML = '<div style="font-weight:800;margin-bottom:4px">' + esc(name) + ' · ' + time + '</div>' +
+      '<a href="tel:' + tel + '">' + esc(phone) + '</a>';
+    var rect = el.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 230)) + 'px';
+    pop.style.top = (rect.bottom + 6) + 'px';
+    pop.classList.add('open');
+    setTimeout(function(){ document.addEventListener('click', closeCalPopOnce); }, 0);
+  }
+  function closeCalPopOnce(e){
+    var pop = document.getElementById('calPop');
+    if(!pop.contains(e.target)){
+      pop.classList.remove('open');
+      document.removeEventListener('click', closeCalPopOnce);
+    }
+  }
+
+  document.getElementById('calPrev').addEventListener('click', function(){ calOffset--; loadCalendar(); });
+  document.getElementById('calNext').addEventListener('click', function(){ calOffset++; loadCalendar(); });
+  document.getElementById('calToday').addEventListener('click', function(){ calOffset = 0; loadCalendar(); });
+
+  loadCalendar();
 </script>
 </body>
 </html>
