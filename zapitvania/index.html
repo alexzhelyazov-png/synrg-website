@@ -48,7 +48,7 @@
   .cal-nav button{background:var(--field);border:1px solid var(--border);color:var(--text);width:30px;height:30px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
   .cal-nav button:hover{border-color:var(--mint)}
   .cal-scroll{overflow:auto;max-height:420px}
-  .cal-grid{display:grid;grid-template-columns:38px repeat(5,minmax(70px,1fr));min-width:430px}
+  .cal-grid{display:grid;grid-template-columns:38px repeat(6,minmax(70px,1fr));min-width:500px}
   .cal-corner{position:sticky;left:0;top:0;z-index:3;background:var(--card);border-bottom:1px solid var(--border)}
   .cal-dayhead{position:sticky;top:0;z-index:2;background:var(--card);text-align:center;padding:8px 4px 6px;border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
   .cal-dayhead .wd{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -180,43 +180,45 @@
 
   load();
 
-  // ---- Седмичен преглед на записаните часове ----
-  var calOffset = 0;
+  // ---- Преглед на записаните часове (днес винаги първа колона) ----
+  var CAL_WINDOW = 6; // working days shown at once (Mon-Sat)
   var WD = ['Нед','Пон','Вт','Ср','Чет','Пет','Съб'];
+  var calStart = (function(){ var d = new Date(); d.setHours(0,0,0,0); return d; })();
 
   function pad2(n){ return String(n).padStart(2,'0'); }
   function toISODate(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
-  function mondayOf(d){
-    var dow = d.getDay();
-    var diff = (dow+6)%7;
-    var m = new Date(d);
-    m.setDate(d.getDate()-diff);
-    m.setHours(0,0,0,0);
-    return m;
+  function isWorkingDay(d){ return d.getDay() !== 0; } // all days except Sunday have slots
+  function addCalendarDays(d, n){ var r = new Date(d); r.setDate(r.getDate()+n); return r; }
+  function addWorkingDays(d, n){
+    var step = n >= 0 ? 1 : -1;
+    var count = Math.abs(n);
+    var cur = new Date(d);
+    while(count > 0){
+      cur = addCalendarDays(cur, step);
+      if(isWorkingDay(cur)) count--;
+    }
+    return cur;
   }
-  function weekDays(offset){
-    var base = new Date();
-    base.setDate(base.getDate()+offset*7);
-    var mon = mondayOf(base);
+  function getWindowDays(start, size){
     var days = [];
-    for(var i=0;i<5;i++){
-      var d = new Date(mon);
-      d.setDate(mon.getDate()+i);
-      days.push(d);
+    var cur = new Date(start);
+    while(days.length < size){
+      if(isWorkingDay(cur)) days.push(new Date(cur));
+      cur = addCalendarDays(cur, 1);
     }
     return days;
   }
   function fmtRange(days){
-    var a=days[0], b=days[4];
+    var a=days[0], b=days[days.length-1];
     function f(d){ return d.getDate()+'.'+pad2(d.getMonth()+1); }
     return f(a)+' – '+f(b)+'.'+b.getFullYear();
   }
   function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
 
   function loadCalendar(){
-    var days = weekDays(calOffset);
+    var days = getWindowDays(calStart, CAL_WINDOW);
     document.getElementById('calRange').textContent = fmtRange(days);
-    var startISO = toISODate(days[0]), endISO = toISODate(days[4]);
+    var startISO = toISODate(days[0]), endISO = toISODate(days[days.length-1]);
     Promise.all([
       fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&slot_date=gte.' + startISO + '&slot_date=lte.' + endISO + '&order=slot_date,start_time', {
         headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
@@ -316,9 +318,9 @@
     }
   }
 
-  document.getElementById('calPrev').addEventListener('click', function(){ calOffset--; loadCalendar(); });
-  document.getElementById('calNext').addEventListener('click', function(){ calOffset++; loadCalendar(); });
-  document.getElementById('calToday').addEventListener('click', function(){ calOffset = 0; loadCalendar(); });
+  document.getElementById('calPrev').addEventListener('click', function(){ calStart = addWorkingDays(calStart, -CAL_WINDOW); loadCalendar(); });
+  document.getElementById('calNext').addEventListener('click', function(){ calStart = addWorkingDays(calStart, CAL_WINDOW); loadCalendar(); });
+  document.getElementById('calToday').addEventListener('click', function(){ var d = new Date(); d.setHours(0,0,0,0); calStart = d; loadCalendar(); });
 
   loadCalendar();
 </script>
