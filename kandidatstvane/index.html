@@ -395,12 +395,17 @@
   var slotsByDate = {};
   var confirmBtn = document.getElementById('confirmBtn');
 
+  var MAX_DAYS_AHEAD = 2; // don't let people book a call too far out — they tend to forget
+
   function loadCalendar(){
     var today = new Date();
     var todayStr = today.toISOString().slice(0,10);
+    var maxDate = new Date();
+    maxDate.setDate(maxDate.getDate() + MAX_DAYS_AHEAD);
+    var maxDateStr = maxDate.toISOString().slice(0,10);
 
     Promise.all([
-      fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&status=eq.active&slot_date=gte.' + todayStr + '&order=slot_date.asc,start_time.asc&limit=2000', {
+      fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&status=eq.active&slot_date=gte.' + todayStr + '&slot_date=lte.' + maxDateStr + '&order=slot_date.asc,start_time.asc&limit=2000', {
         headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
       }).then(function(r){ return r.json(); }),
       fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=slot_id&status=eq.active&limit=5000', {
