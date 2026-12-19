@@ -231,7 +231,7 @@
 
   function pad2(n){ return String(n).padStart(2,'0'); }
   function toISODate(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
-  function isWorkingDay(d){ return d.getDay() !== 0; } // all days except Sunday have slots
+  function isWorkingDay(d){ return true; } // show every day — occasionally Sunday slots get opened too
   function addCalendarDays(d, n){ var r = new Date(d); r.setDate(r.getDate()+n); return r; }
   function addWorkingDays(d, n){
     var step = n >= 0 ? 1 : -1;
