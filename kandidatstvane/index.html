@@ -81,6 +81,9 @@
   .slot{background:var(--field);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;font-weight:700;font-size:14px;cursor:pointer}
   .slot:hover{border-color:var(--border-strong)}
   .slot.sel{background:var(--mint);border-color:var(--mint);color:var(--mint-dark)}
+  .slot.taken{opacity:.4;cursor:not-allowed}
+  .slot.taken:hover{border-color:var(--border)}
+  .slot.taken small{display:block;font-size:11px;font-weight:600}
   .calEmpty{color:var(--muted);font-size:14px;text-align:center;padding:20px 0}
   /* done */
   .done{display:none;text-align:center;padding:8px 0}
@@ -418,12 +421,17 @@
 
       var now = new Date();
       slotsByDate = {};
+      var byDate = {};
       slots.forEach(function(s){
-        if(booked[s.id]) return;
+        s.taken = !!booked[s.id];
         var dt = new Date(s.slot_date + 'T' + s.start_time);
         if(dt.getTime() < now.getTime() + 60*60*1000) return; // at least 1h ahead
-        if(!slotsByDate[s.slot_date]) slotsByDate[s.slot_date] = [];
-        slotsByDate[s.slot_date].push(s);
+        if(!byDate[s.slot_date]) byDate[s.slot_date] = [];
+        byDate[s.slot_date].push(s);
+      });
+      // Show a day only if it still has a free slot; taken slots on it show as "Зает".
+      Object.keys(byDate).forEach(function(d){
+        if(byDate[d].some(function(s){ return !s.taken; })) slotsByDate[d] = byDate[d];
       });
 
       renderCalendar();
@@ -437,7 +445,7 @@
     var body = document.getElementById('calBody');
 
     if(!dates.length){
-      body.innerHTML = '<div class="calEmpty">Няма свободни часове в момента. Ще се свържем с теб directно.</div>';
+      body.innerHTML = '<div class="calEmpty">Няма свободни часове в момента. Ще се свържем с теб директно.</div>';
       return;
     }
 
@@ -453,6 +461,7 @@
 
     var slots = slotsByDate[selectedDate] || [];
     var slotsHtml = slots.map(function(s){
+      if(s.taken) return '<div class="slot taken" aria-disabled="true">' + s.start_time.slice(0,5) + '<small>Зает</small></div>';
       return '<div class="slot' + (s.id===selectedSlotId?' sel':'') + '" data-slot="' + s.id + '">' + s.start_time.slice(0,5) + '</div>';
     }).join('');
 
@@ -466,7 +475,7 @@
         renderCalendar();
       });
     });
-    body.querySelectorAll('.slot').forEach(function(s){
+    body.querySelectorAll('.slot:not(.taken)').forEach(function(s){
       s.addEventListener('click', function(){
         selectedSlotId = s.getAttribute('data-slot');
         confirmBtn.disabled = false;
