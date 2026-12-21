@@ -79,7 +79,11 @@
   .trial-btn.active-yes{background:var(--mint);border-color:var(--mint);color:#0F3D24}
   .trial-btn.active-no{background:#E2546A;border-color:#E2546A;color:#1a0a0d}
   .trial-btn.active-na{background:#C9A86A;border-color:#C9A86A;color:#1f1708}
-  .outcome-row{display:flex;gap:6px;margin-top:8px;max-width:330px}
+  .trial-btn.active-later{background:#9FB6E8;border-color:#9FB6E8;color:#0c1426}
+  .outcome-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-width:460px}
+  .later-input{display:block;width:100%;max-width:460px;margin-top:6px;background:var(--field);border:1px solid rgba(159,182,232,.45);color:var(--text);border-radius:7px;padding:7px 9px;font:600 12.5px "Nunito",system-ui,sans-serif}
+  .later-input:focus{outline:none;border-color:#9FB6E8}
+  .badge-outcome.call_later{color:#9FB6E8;border:1px solid rgba(159,182,232,.45);text-transform:none;letter-spacing:0}
   .outcome-row .trial-btn{padding:5px 6px;font-size:11.5px}
   .badge-outcome{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:middle}
   .badge-outcome.yes{color:var(--mint);border:1px solid rgba(166,227,168,.45)}
@@ -143,8 +147,9 @@
     return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
 
-  var OUTCOMES = [['yes','Да','active-yes'],['no','Не','active-no'],['no_answer','Не вдигна','active-na']];
-  var OUTCOME_LABEL = { yes: 'Да', no: 'Не', no_answer: 'Не вдигна' };
+  var OUTCOMES = [['yes','Да','active-yes'],['no','Не','active-no'],['no_answer','Не вдигна','active-na'],['call_later','Обади се след:','active-later']];
+  var OUTCOME_LABEL = { yes: 'Да', no: 'Не', no_answer: 'Не вдигна', call_later: 'Обади се след' };
+  var focusLaterId = null; // after choosing "Обади се след:", put the cursor in its text box
 
   function rowHtml(r, idPrefix){
     idPrefix = idPrefix || '';
@@ -152,8 +157,14 @@
     var outcomeBtns = (noSlot && idPrefix === 'ns-') ?
       '<div class="outcome-row">' + OUTCOMES.map(function(o){
         return '<button type="button" class="trial-btn' + (r.call_outcome===o[0]?' '+o[2]:'') + '" data-outcome="' + o[0] + '" data-lead="' + r.id + '" data-cur="' + (r.call_outcome||'') + '">' + o[1] + '</button>';
-      }).join('') + '</div>' : '';
-    var outcomeBadge = r.call_outcome ? '<span class="badge-outcome ' + r.call_outcome + '">' + OUTCOME_LABEL[r.call_outcome] + '</span>' : '';
+      }).join('') + '</div>' +
+      (r.call_outcome === 'call_later'
+        ? '<input class="later-input" type="text" maxlength="200" data-later="' + r.id + '" value="' + esc(r.call_later_note || '').replace(/"/g,'&quot;') + '" placeholder="Кога? напр. в понеделник след 17ч">'
+        : '') : '';
+    var outcomeBadge = r.call_outcome
+      ? '<span class="badge-outcome ' + r.call_outcome + '">' + OUTCOME_LABEL[r.call_outcome] +
+          (r.call_outcome === 'call_later' && r.call_later_note ? ': ' + esc(r.call_later_note) : '') + '</span>'
+      : '';
     return '<div class="row' + (r.contacted?' done':'') + (noSlot?' no-slot':'') + '" data-id="' + r.id + '">' +
       '<div class="ck' + (r.contacted?' on':'') + '" data-toggle="' + r.id + '" data-state="' + (r.contacted?'1':'0') + '">' +
         (r.contacted ? '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>' : '') +
@@ -189,8 +200,30 @@
         e.stopPropagation();
         var val = el.getAttribute('data-outcome');
         // Clicking the already-selected answer clears it.
-        setOutcome(el.getAttribute('data-lead'), el.getAttribute('data-cur') === val ? null : val);
+        var next = el.getAttribute('data-cur') === val ? null : val;
+        if(next === 'call_later') focusLaterId = el.getAttribute('data-lead');
+        setOutcome(el.getAttribute('data-lead'), next);
       });
+    });
+    container.querySelectorAll('[data-later]').forEach(function(el){
+      var saved = el.value.trim(), timer = null;
+      // Save ~0.7s after typing stops (and on Enter/leaving the field). No full
+      // re-render while typing, so the cursor never jumps.
+      function flush(){
+        clearTimeout(timer);
+        var v = el.value.trim();
+        if(v === saved) return;
+        saved = v;
+        saveLaterNote(el.getAttribute('data-later'), v);
+      }
+      el.addEventListener('click', function(e){ e.stopPropagation(); });
+      el.addEventListener('input', function(){ clearTimeout(timer); timer = setTimeout(flush, 700); });
+      el.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ flush(); el.blur(); } });
+      el.addEventListener('blur', flush);
+      if(focusLaterId === el.getAttribute('data-later')){
+        focusLaterId = null;
+        el.focus();
+      }
     });
     container.querySelectorAll('[data-toggle-detail]').forEach(function(el){
       el.addEventListener('click', function(){
@@ -219,7 +252,7 @@
       noslotCard.style.display = 'block';
       var cnt = function(v){ return noSlotRows.filter(function(r){ return (r.call_outcome||null) === v; }).length; };
       document.getElementById('noslotStats').textContent =
-        cnt('yes') + ' да · ' + cnt('no') + ' не · ' + cnt('no_answer') + ' не вдигнаха · ' + cnt(null) + ' без отбелязване';
+        cnt('yes') + ' да · ' + cnt('no') + ' не · ' + cnt('no_answer') + ' не вдигнаха · ' + cnt('call_later') + ' за обаждане по-късно · ' + cnt(null) + ' без отбелязване';
       noslotList.innerHTML = noSlotRows.map(function(r){ return rowHtml(r, 'ns-'); }).join('');
       bindRowEvents(noslotList);
     } else {
@@ -248,6 +281,24 @@
       headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ contacted: !wasOn })
     }).then(load).catch(load);
+  }
+
+  function saveLaterNote(id, note){
+    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
+      method: 'PATCH',
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ call_later_note: note || null })
+    }).then(function(res){
+      if(!res.ok) throw new Error('save failed');
+      // Update the badges in place instead of re-rendering (keeps the cursor in the box).
+      document.querySelectorAll('.row[data-id="' + id + '"] .badge-outcome.call_later').forEach(function(b){
+        b.textContent = OUTCOME_LABEL.call_later + (note ? ': ' + note : '');
+      });
+      document.querySelectorAll('[data-later="' + id + '"]').forEach(function(i){ i.style.borderColor = ''; i.title = ''; });
+    }).catch(function(){
+      // Red border = not saved; typing again retries.
+      document.querySelectorAll('[data-later="' + id + '"]').forEach(function(i){ i.style.borderColor = '#E2546A'; i.title = 'Не се записа, опитай пак'; });
+    });
   }
 
   function setOutcome(id, val){
