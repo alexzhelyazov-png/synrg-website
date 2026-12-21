@@ -78,6 +78,13 @@
   .trial-btn:hover{border-color:var(--mint)}
   .trial-btn.active-yes{background:var(--mint);border-color:var(--mint);color:#0F3D24}
   .trial-btn.active-no{background:#E2546A;border-color:#E2546A;color:#1a0a0d}
+  .trial-btn.active-na{background:#C9A86A;border-color:#C9A86A;color:#1f1708}
+  .outcome-row{display:flex;gap:6px;margin-top:8px;max-width:330px}
+  .outcome-row .trial-btn{padding:5px 6px;font-size:11.5px}
+  .badge-outcome{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+  .badge-outcome.yes{color:var(--mint);border:1px solid rgba(166,227,168,.45)}
+  .badge-outcome.no{color:#E2546A;border:1px solid rgba(226,84,106,.4)}
+  .badge-outcome.no_answer{color:#C9A86A;border:1px solid rgba(201,168,106,.45)}
 </style>
 </head>
 <body>
@@ -104,6 +111,7 @@
 
   <div class="noslot-card" id="noslotCard">
     <div class="noslot-head">Попълнили анкетата, но без записан час</div>
+    <div class="cal-stats" id="noslotStats" style="margin:-4px 0 8px"></div>
     <div class="card" id="noslotList"></div>
   </div>
 
@@ -135,18 +143,27 @@
     return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
 
+  var OUTCOMES = [['yes','Да','active-yes'],['no','Не','active-no'],['no_answer','Не вдигна','active-na']];
+  var OUTCOME_LABEL = { yes: 'Да', no: 'Не', no_answer: 'Не вдигна' };
+
   function rowHtml(r, idPrefix){
     idPrefix = idPrefix || '';
     var noSlot = !r.scheduled_at;
+    var outcomeBtns = (noSlot && idPrefix === 'ns-') ?
+      '<div class="outcome-row">' + OUTCOMES.map(function(o){
+        return '<button type="button" class="trial-btn' + (r.call_outcome===o[0]?' '+o[2]:'') + '" data-outcome="' + o[0] + '" data-lead="' + r.id + '" data-cur="' + (r.call_outcome||'') + '">' + o[1] + '</button>';
+      }).join('') + '</div>' : '';
+    var outcomeBadge = r.call_outcome ? '<span class="badge-outcome ' + r.call_outcome + '">' + OUTCOME_LABEL[r.call_outcome] + '</span>' : '';
     return '<div class="row' + (r.contacted?' done':'') + (noSlot?' no-slot':'') + '" data-id="' + r.id + '">' +
       '<div class="ck' + (r.contacted?' on':'') + '" data-toggle="' + r.id + '" data-state="' + (r.contacted?'1':'0') + '">' +
         (r.contacted ? '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>' : '') +
       '</div>' +
       '<div class="main" data-toggle-detail="' + idPrefix + r.id + '">' +
         '<div class="name"><span class="' + (r.contacted?'done-txt':'') + '">' + esc(r.name) + '</span>' +
-          (noSlot ? '<span class="badge-noslot">без час</span>' : '') +
+          (noSlot ? '<span class="badge-noslot">без час</span>' : '') + outcomeBadge +
         '</div>' +
         '<div class="phone">' + esc(r.phone) + (r.scheduled_at ? ' · час: ' + fmtDate(r.scheduled_at) : '') + '</div>' +
+        outcomeBtns +
         '<div class="detail" id="detail-' + idPrefix + r.id + '">' +
           '<b>Цел</b>' + esc(r.goal || '— не е посочил —') +
           '<b>Ситуация</b>' + esc(r.concern || '— не е посочил —') +
@@ -165,6 +182,14 @@
       el.addEventListener('click', function(e){
         e.stopPropagation();
         toggleContacted(el.getAttribute('data-toggle'), el.getAttribute('data-state') === '1');
+      });
+    });
+    container.querySelectorAll('[data-outcome]').forEach(function(el){
+      el.addEventListener('click', function(e){
+        e.stopPropagation();
+        var val = el.getAttribute('data-outcome');
+        // Clicking the already-selected answer clears it.
+        setOutcome(el.getAttribute('data-lead'), el.getAttribute('data-cur') === val ? null : val);
       });
     });
     container.querySelectorAll('[data-toggle-detail]').forEach(function(el){
@@ -192,6 +217,9 @@
 
     if(noSlotRows.length){
       noslotCard.style.display = 'block';
+      var cnt = function(v){ return noSlotRows.filter(function(r){ return (r.call_outcome||null) === v; }).length; };
+      document.getElementById('noslotStats').textContent =
+        cnt('yes') + ' да · ' + cnt('no') + ' не · ' + cnt('no_answer') + ' не вдигнаха · ' + cnt(null) + ' без отбелязване';
       noslotList.innerHTML = noSlotRows.map(function(r){ return rowHtml(r, 'ns-'); }).join('');
       bindRowEvents(noslotList);
     } else {
@@ -219,6 +247,14 @@
       method: 'PATCH',
       headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ contacted: !wasOn })
+    }).then(load).catch(load);
+  }
+
+  function setOutcome(id, val){
+    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
+      method: 'PATCH',
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ call_outcome: val, call_outcome_at: val ? new Date().toISOString() : null })
     }).then(load).catch(load);
   }
 
