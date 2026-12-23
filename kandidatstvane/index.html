@@ -398,7 +398,10 @@
   var slotsByDate = {};
   var confirmBtn = document.getElementById('confirmBtn');
 
-  var MAX_DAYS_AHEAD = 2; // don't let people book a call too far out — they tend to forget
+  // Normally 2 days ahead (people forget calls booked further out). Over the
+  // holidays 24-25.12 are closed, so until 28.12 allow 4 days to reach 26-27.12.
+  // Reverts to 2 on its own from 28.12.
+  var MAX_DAYS_AHEAD = new Date() < new Date('2026-12-28T00:00:00') ? 4 : 2;
 
   function loadCalendar(){
     var today = new Date();
