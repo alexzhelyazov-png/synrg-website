@@ -127,16 +127,24 @@
 <script>
   var SUPABASE_URL = "https://nzrtdqlgljcipfmectwp.supabase.co";
   var ANON_KEY = "sb_publishable_Rs2gzY1pSf67S-uq6VpGGA_fQdSgMah";
-  // Отделен код, само за тази страница — НЕ същия като на другите отчети.
-  var ACCESS_KEY = "c446521d9b291d733922470e81fcb791";
-
-  (function gate(){
-    var params = new URLSearchParams(window.location.search);
-    if (params.get('key') !== ACCESS_KEY) {
-      document.body.innerHTML = '<div class="wrap"><p class="err" style="padding:60px 16px">Нямаш достъп до тази страница.</p></div>';
-      throw new Error('blocked');
-    }
-  })();
+  // Ключът идва само от линка (?key=...) и се проверява на сървъра (staff-data).
+  // Данните (вкл. здравословни) НЕ са достъпни с публичния ключ.
+  var PAGE_KEY = new URLSearchParams(window.location.search).get('key') || '';
+  function deny(){
+    document.body.innerHTML = '<div class="wrap"><p class="err" style="padding:60px 16px">Нямаш достъп до тази страница.</p></div>';
+  }
+  if (!PAGE_KEY) { deny(); throw new Error('blocked'); }
+  function api(action, payload){
+    return fetch(SUPABASE_URL + '/functions/v1/staff-data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-page-key': PAGE_KEY },
+      body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+    }).then(function(res){
+      if (res.status === 401) { deny(); throw new Error('blocked'); }
+      if (!res.ok) throw new Error('bad status');
+      return res.json();
+    });
+  }
 
   function fmtDate(iso){
     var d = new Date(iso);
@@ -264,32 +272,18 @@
   }
 
   function load(){
-    fetch(SUPABASE_URL + '/rest/v1/trial_leads?select=*&order=created_at.desc', {
-      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
-    }).then(function(res){
-      if(!res.ok) throw new Error('bad status');
-      return res.json();
-    }).then(render).catch(function(){
+    api('leads.list').then(function(d){ render(d.leads || []); }).catch(function(){
       document.getElementById('subTxt').textContent = '';
       document.getElementById('list').innerHTML = '<div class="err">Нещо се обърка при зареждането. Презареди страницата.</div>';
     });
   }
 
   function toggleContacted(id, wasOn){
-    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
-      method: 'PATCH',
-      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ contacted: !wasOn })
-    }).then(load).catch(load);
+    api('leads.update', { id: id, patch: { contacted: !wasOn } }).then(load).catch(load);
   }
 
   function saveLaterNote(id, note){
-    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
-      method: 'PATCH',
-      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ call_later_note: note || null })
-    }).then(function(res){
-      if(!res.ok) throw new Error('save failed');
+    api('leads.update', { id: id, patch: { call_later_note: note || null } }).then(function(){
       // Update the badges in place instead of re-rendering (keeps the cursor in the box).
       document.querySelectorAll('.row[data-id="' + id + '"] .badge-outcome.call_later').forEach(function(b){
         b.textContent = OUTCOME_LABEL.call_later + (note ? ': ' + note : '');
@@ -302,11 +296,7 @@
   }
 
   function setOutcome(id, val){
-    fetch(SUPABASE_URL + '/rest/v1/trial_leads?id=eq.' + id, {
-      method: 'PATCH',
-      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ call_outcome: val, call_outcome_at: val ? new Date().toISOString() : null })
-    }).then(load).catch(load);
+    api('leads.update', { id: id, patch: { call_outcome: val, call_outcome_at: val ? new Date().toISOString() : null } }).then(load).catch(load);
   }
 
   load();
@@ -354,9 +344,7 @@
       fetch(SUPABASE_URL + '/rest/v1/intro_call_slots?select=id,slot_date,start_time&slot_date=gte.' + startISO + '&slot_date=lte.' + endISO + '&order=slot_date,start_time', {
         headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
       }).then(function(r){ return r.json(); }),
-      fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?select=id,slot_id,name,phone,status,trial_booked&status=eq.active', {
-        headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY }
-      }).then(function(r){ return r.json(); })
+      api('calls.list').then(function(d){ return d.bookings || []; })
     ]).then(function(res){
       renderCalendar(days, res[0] || [], res[1] || []);
     }).catch(function(){
@@ -466,11 +454,7 @@
   }
 
   function setTrialBooked(bookingId, val){
-    fetch(SUPABASE_URL + '/rest/v1/intro_call_bookings?id=eq.' + bookingId, {
-      method: 'PATCH',
-      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ trial_booked: val })
-    }).then(function(){
+    api('calls.update', { id: bookingId, trial_booked: val }).then(function(){
       document.getElementById('calPop').classList.remove('open');
       loadCalendar();
     });
